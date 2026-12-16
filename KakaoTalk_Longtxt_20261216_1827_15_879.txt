@@ -1,0 +1,1808 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>하이큐!! 코즈메 켄마 자체쿠지</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;900&display=swap" rel="stylesheet" />
+
+  <style>
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100dvh;
+      max-height: 100dvh;
+      margin: 0;
+      padding: 0;
+      overflow: hidden; /* 세로/가로 스크롤 완전 차단 */
+      font-family: 'Noto Sans KR', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: #141518;
+      color: #f3f4f6;
+    }
+
+    /* 전체 화면 100dvh 플렉스 레이아웃 */
+    .app-viewport {
+      width: 100%;
+      height: 100dvh;
+      max-height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      background-color: #141518;
+      background-image:
+        radial-gradient(circle at 18% 12%, rgba(216, 120, 72, 0.14) 0%, transparent 48%),
+        radial-gradient(circle at 85% 88%, rgba(37, 87, 214, 0.13) 0%, transparent 48%);
+    }
+
+    /* 15장 보드 그리드: 화면 높이에 맞춰 자동 리사이즈 (스크롤 제로) */
+    .kuji-board-grid {
+      display: grid;
+      width: 100%;
+      height: 100%;
+      min-height: 0;
+      /* 모바일 세로 모드: 3열 x 5행 */
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      grid-template-rows: repeat(5, minmax(0, 1fr));
+      gap: clamp(6px, 1.4vh, 14px);
+    }
+
+    /* 가로 화면 / 태블릿 / 데스크톱: 5열 x 3행 */
+    @media (min-width: 640px), (orientation: landscape) {
+      .kuji-board-grid {
+        grid-template-columns: repeat(5, minmax(0, 1fr));
+        grid-template-rows: repeat(3, minmax(0, 1fr));
+        gap: clamp(8px, 1.8vh, 18px);
+      }
+    }
+
+    /* 개별 복권 카드 셀 */
+    .ticket-cell {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 0;
+      min-height: 0;
+      width: 100%;
+      height: 100%;
+    }
+
+    .kuji-ticket-card {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      max-width: 245px;
+      max-height: 174px;
+      background: linear-gradient(145deg, #e08253 0%, #c86435 100%);
+      border-radius: clamp(8px, 1.4vmin, 14px);
+      padding: clamp(4px, 0.9vmin, 8px);
+      box-shadow:
+        0 6px 14px rgba(0, 0, 0, 0.48),
+        inset 0 1px 0 rgba(255, 255, 255, 0.32);
+      transition: transform 0.18s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.18s ease, opacity 0.2s ease;
+      cursor: pointer;
+    }
+
+    .kuji-ticket-card:not(.opened):hover {
+      transform: translateY(-2px) scale(1.025);
+      box-shadow: 0 10px 20px rgba(216, 120, 72, 0.38), 0 0 0 2px rgba(255, 255, 255, 0.6);
+    }
+
+    .kuji-ticket-card:not(.opened):active {
+      transform: scale(0.95);
+    }
+
+    .kuji-ticket-card.opened {
+      cursor: default;
+      opacity: 0.86;
+    }
+
+    /* 사진 속 팔각형 화이트 테두리 + 차콜 내부 (#33363b) */
+    .octagon-white-rim {
+      width: 100%;
+      height: 100%;
+      background-color: #ffffff;
+      padding: 2px;
+      clip-path: polygon(
+        13% 0%, 87% 0%,
+        100% 18%, 100% 82%,
+        87% 100%, 13% 100%,
+        0% 82%, 0% 18%
+      );
+    }
+
+    .octagon-dark-core {
+      width: 100%;
+      height: 100%;
+      background-color: #33363b;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      overflow: hidden;
+      clip-path: polygon(
+        12.5% 0%, 87.5% 0%,
+        100% 17.5%, 100% 82.5%,
+        87.5% 100%, 12.5% 100%,
+        0% 82.5%, 0% 17.5%
+      );
+    }
+
+    /* -------------------------------------------------------
+       확대 쿠지 종이 뜯기 모달 (릴스 화면 구도 & 3D 물리 캔버스)
+       ------------------------------------------------------- */
+    .peel-modal-overlay {
+      background: rgba(10, 11, 15, 0.86);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+    }
+
+    .hero-ticket-stage {
+      position: relative;
+      width: min(88vw, 420px);
+      aspect-ratio: 1.42 / 1;
+      border-radius: 16px;
+      background: linear-gradient(145deg, #e08253 0%, #c86435 100%);
+      padding: 16px;
+      box-shadow:
+        0 26px 55px rgba(0, 0, 0, 0.72),
+        inset 0 2px 1px rgba(255, 255, 255, 0.35),
+        inset 0 -3px 6px rgba(0, 0, 0, 0.25);
+      touch-action: none;
+    }
+
+    .hero-octagon-rim {
+      width: 100%;
+      height: 100%;
+      background: #ffffff;
+      padding: 4px;
+      clip-path: polygon(
+        13% 0%, 87% 0%,
+        100% 18%, 100% 82%,
+        87% 100%, 13% 100%,
+        0% 82%, 0% 18%
+      );
+    }
+
+    .hero-octagon-core {
+      width: 100%;
+      height: 100%;
+      background-color: #33363b;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      position: relative;
+      clip-path: polygon(
+        12.6% 0%, 87.4% 0%,
+        100% 17.6%, 100% 82.4%,
+        87.4% 100%, 12.6% 100%,
+        0% 82.4%, 0% 17.6%
+      );
+    }
+
+    .stripe-blue {
+      height: 16px;
+      background-color: #2557d6;
+      width: 100%;
+    }
+    .stripe-white {
+      height: 13px;
+      background-color: #f8fafc;
+      width: 100%;
+    }
+    .stripe-bottom-gray {
+      height: 18px;
+      background-color: #6b7280;
+      width: 100%;
+    }
+
+    #paper-tear-canvas {
+      position: absolute;
+      top: -40px;
+      left: -30px;
+      width: calc(100% + 90px);
+      height: calc(100% + 120px);
+      z-index: 25;
+      cursor: grab;
+      touch-action: none;
+    }
+
+    #paper-tear-canvas:active {
+      cursor: grabbing;
+    }
+
+    @keyframes jackpotAura {
+      0%, 100% {
+        box-shadow: 0 0 28px rgba(245, 158, 11, 0.45), 0 26px 55px rgba(0, 0, 0, 0.75);
+      }
+      50% {
+        box-shadow: 0 0 60px rgba(245, 158, 11, 0.88), 0 26px 55px rgba(0, 0, 0, 0.75);
+      }
+    }
+    .jackpot-glow {
+      animation: jackpotAura 1.5s ease-in-out infinite;
+    }
+
+    @keyframes slideUpReveal {
+      0% { opacity: 0; transform: translateY(14px) scale(0.96); }
+      100% { opacity: 1; transform: translateY(0) scale(1); }
+    }
+    .reveal-card-anim {
+      animation: slideUpReveal 0.35s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+
+    @keyframes floatPrize {
+      0%, 100% { transform: translateY(0px) scale(1); }
+      50% { transform: translateY(-5px) scale(1.03); }
+    }
+    .prize-photo-float {
+      animation: floatPrize 2.4s ease-in-out infinite;
+      filter: drop-shadow(0 8px 14px rgba(0, 0, 0, 0.58));
+    }
+
+    .prize-photo-shadow {
+      filter: drop-shadow(0 3px 6px rgba(0, 0, 0, 0.5));
+    }
+
+    /* 투명 배경 확인용 체커보드 패턴 (누끼 업로더 미리보기용) */
+    .checkerboard-bg {
+      background-color: #27292e;
+      background-image:
+        linear-gradient(45deg, #32353c 25%, transparent 25%),
+        linear-gradient(-45deg, #32353c 25%, transparent 25%),
+        linear-gradient(45deg, transparent 75%, #32353c 75%),
+        linear-gradient(-45deg, transparent 75%, #32353c 75%);
+      background-size: 12px 12px;
+      background-position: 0 0, 0 6px, 6px -6px, -6px 0;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- 축하 폭죽 캔버스 -->
+  <canvas id="confetti-canvas" class="fixed inset-0 pointer-events-none z-50"></canvas>
+
+  <!-- 숨겨진 파일 인풋 (등급별 사진 선택용) -->
+  <input type="file" id="nukki-file-input" accept="image/*" class="hidden" />
+
+  <!-- 원스크린(100dvh) 메인 컨테이너 -->
+  <div class="app-viewport">
+
+    <!-- 상단 컴팩트 헤더 -->
+    <header class="shrink-0 h-[54px] px-2.5 sm:px-5 bg-[#141518]/95 border-b border-white/10 flex items-center justify-between gap-1.5 z-20">
+      <!-- 좌측 타이틀 & 남은 수량 배지 -->
+      <div class="flex items-center gap-1.5 sm:gap-2 min-w-0">
+        <h1 class="text-xs sm:text-base font-black text-white truncate">
+          하이큐!! <span class="text-amber-400">코즈메 켄마</span> 쿠지
+        </h1>
+        <span class="px-2 py-0.5 rounded-md bg-white/10 text-[11px] font-bold text-zinc-200 shrink-0">
+          남은 수량 <strong id="remain-badge" class="text-amber-400">15</strong>/15
+        </span>
+      </div>
+
+      <!-- 우측 액션 버튼 3종 -->
+      <div class="flex items-center gap-1 sm:gap-1.5 shrink-0">
+        <button onclick="openNukkiModal()" class="px-2 sm:px-2.5 py-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/50 text-[11px] sm:text-xs font-bold text-amber-200 transition flex items-center gap-1">
+          <span>🖼️ 사진 누끼 적용</span>
+        </button>
+
+        <button onclick="openInfoModal()" class="px-2 sm:px-2.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/15 border border-white/10 text-[11px] sm:text-xs font-bold text-white transition flex items-center gap-1">
+          <span>🎁 경품 / 기록</span>
+          <span id="history-count-dot" class="px-1.5 py-0.2 rounded-full bg-amber-400 text-zinc-950 text-[10px] font-black">0</span>
+        </button>
+
+        <button onclick="openResetDialog()" class="px-2 sm:px-2.5 py-1.5 rounded-lg bg-[#d87848]/25 hover:bg-[#d87848]/35 border border-[#d87848]/50 text-[11px] sm:text-xs font-bold text-orange-200 transition">
+          🔄 초기화
+        </button>
+      </div>
+    </header>
+
+    <!-- 중앙 15장 쿠지 보드판 (스크롤 제로) -->
+    <main class="flex-1 min-h-0 w-full max-w-6xl mx-auto px-3 py-2.5 sm:px-6 sm:py-4 flex items-center justify-center">
+      <div id="kuji-grid" class="kuji-board-grid">
+        <!-- JS로 15장 복권 카드 렌더링 -->
+      </div>
+    </main>
+
+  </div>
+
+  <!-- ======================================================================= -->
+  <!-- 실제 종이 뜯기 3D 말림(Curl) 물리 엔진 모달 -->
+  <!-- ======================================================================= -->
+  <div id="tear-modal" class="fixed inset-0 z-40 hidden flex-col items-center justify-center peel-modal-overlay px-4">
+
+    <button id="modal-close-btn" onclick="cancelTearModal()" class="absolute top-4 right-4 px-3.5 py-1.5 rounded-full bg-white/10 hover:bg-white/20 text-zinc-200 text-xs font-bold transition">
+      ✕ 닫기
+    </button>
+
+    <!-- 사진 속 안내 문구 -->
+    <div id="tear-guide-text" class="text-center mb-4 transition-opacity duration-300">
+      <p class="text-white text-base sm:text-lg font-bold tracking-tight drop-shadow">
+        쿠폰을 오픈합니다.
+      </p>
+      <p class="text-zinc-200 text-xs sm:text-sm font-medium mt-1 opacity-90 drop-shadow">
+        화살표 부분을 오른쪽으로 밀어주세요.
+      </p>
+    </div>
+
+    <!-- 확대 쿠지 스테이지 -->
+    <div id="hero-ticket-stage" class="hero-ticket-stage">
+      <div class="hero-octagon-rim">
+        <div class="hero-octagon-core">
+          <div>
+            <div class="stripe-blue"></div>
+            <div class="stripe-white"></div>
+          </div>
+
+          <div class="flex-1 flex items-center justify-center">
+            <div class="text-white font-black tracking-tight flex items-baseline">
+              <span id="hero-rank-letter" class="text-5xl sm:text-6xl leading-none">D</span>
+              <span class="text-2xl sm:text-3xl ml-0.5 font-bold">상</span>
+            </div>
+          </div>
+
+          <div class="stripe-bottom-gray"></div>
+        </div>
+      </div>
+
+      <!-- 실시간 종이 말림/찢김 캔버스 -->
+      <canvas id="paper-tear-canvas"></canvas>
+    </div>
+
+    <!-- 뜯기 완료 후 경품 결과 카드 -->
+    <div id="reveal-result-box" class="hidden mt-4 w-full max-w-sm text-center reveal-card-anim z-30">
+      <div class="bg-[#202226]/95 border border-white/15 rounded-2xl p-4 shadow-2xl relative overflow-hidden">
+        <!-- 상위상 스포트라이트 배경 -->
+        <div id="reveal-spotlight" class="hidden absolute inset-0 pointer-events-none opacity-30 bg-[radial-gradient(circle_at_50%_32%,rgba(245,158,11,0.85),transparent_68%)]"></div>
+
+        <div class="relative z-10 flex flex-col items-center">
+          <span id="reveal-rank-pill" class="inline-block px-3.5 py-1 rounded-full text-xs font-black bg-amber-400 text-zinc-950 mb-1.5">
+            A상 당첨
+          </span>
+
+          <!-- 실제 업로드된 누끼 사진 표시 영역 (사진 미등록 시 깔끔하게 숨김 처리됨) -->
+          <div id="reveal-prize-photo-wrap" class="hidden w-28 h-28 sm:w-32 sm:h-32 my-1.5 flex items-center justify-center prize-photo-float">
+            <img id="reveal-prize-photo" src="" alt="경품 누끼 이미지" class="max-w-full max-h-full object-contain" />
+          </div>
+
+          <h2 id="reveal-prize-name" class="text-lg sm:text-xl font-black text-white mt-1">
+            코즈메 켄마 룩업
+          </h2>
+          <p id="reveal-prize-sub" class="text-xs text-zinc-400 mt-1">
+            축하합니다! 경품이 확정되었습니다.
+          </p>
+
+          <button onclick="confirmAndReturnBoard()" class="mt-3.5 w-full py-2.5 rounded-xl bg-white hover:bg-zinc-200 text-zinc-950 font-black text-sm transition active:scale-95 shadow-lg">
+            확인 (뽑기판으로)
+          </button>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- ======================================================================= -->
+  <!-- 🖼️ 실제 원본 사진 자동 누끼(배경 투명 제거) 업로더 모달 -->
+  <!-- ======================================================================= -->
+  <div id="nukki-modal" class="fixed inset-0 z-40 hidden items-center justify-center bg-black/80 backdrop-blur-sm p-3 sm:p-4">
+    <div class="bg-[#1e2024] border border-white/15 rounded-2xl max-w-lg w-full max-h-[88dvh] flex flex-col overflow-hidden shadow-2xl">
+      <div class="px-4 py-3 border-b border-white/10 flex items-center justify-between shrink-0">
+        <div>
+          <h2 class="text-sm sm:text-base font-black text-white">🖼️ 실제 상품 사진 자동 누끼 적용</h2>
+          <p class="text-[11px] text-zinc-400 mt-0.5">사진을 고르면 가장자리 배경(연살구색·흰색 여백)을 자동으로 투명하게 지웁니다.</p>
+        </div>
+        <button onclick="closeNukkiModal()" class="w-7 h-7 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-bold text-zinc-300 flex items-center justify-center shrink-0">
+          ✕
+        </button>
+      </div>
+
+      <!-- 누끼 옵션 컨트롤 바 -->
+      <div class="px-4 py-2.5 bg-black/30 border-b border-white/10 flex flex-wrap items-center justify-between gap-2 shrink-0">
+        <div class="flex items-center gap-2 flex-1 min-w-[180px]">
+          <label for="nukki-tolerance" class="text-[11px] font-bold text-zinc-300 whitespace-nowrap">
+            누끼 강도: <span id="tolerance-val" class="text-amber-400">34</span>
+          </label>
+          <input id="nukki-tolerance" type="range" min="8" max="85" value="34"
+            oninput="onNukkiOptionChange()"
+            class="w-full accent-amber-400 h-1.5 bg-zinc-700 rounded-lg cursor-pointer" />
+        </div>
+
+        <label class="inline-flex items-center gap-1.5 text-[11px] font-bold text-zinc-300 cursor-pointer">
+          <input id="nukki-bypass-toggle" type="checkbox" onchange="onNukkiOptionChange()" class="accent-amber-400 rounded" />
+          <span>원본 그대로 쓰기</span>
+        </label>
+      </div>
+
+      <!-- A~E상 사진 업로드 리스트 -->
+      <div id="nukki-rank-list" class="p-3 sm:p-4 overflow-y-auto space-y-2.5">
+        <!-- JS 렌더링 -->
+      </div>
+
+      <div class="px-4 py-3 border-t border-white/10 flex items-center justify-between gap-2 shrink-0">
+        <button onclick="clearAllNukkiPhotos()" class="px-3 py-2 rounded-xl bg-red-500/15 hover:bg-red-500/25 border border-red-500/30 text-[11px] font-bold text-red-300 transition">
+          전체 사진 비우기
+        </button>
+        <button onclick="closeNukkiModal()" class="flex-1 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-zinc-950 text-xs font-black transition">
+          적용 완료
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ======================================================================= -->
+  <!-- 🎁 경품 라인업 & 당첨 기록 모달 -->
+  <!-- ======================================================================= -->
+  <div id="info-modal" class="fixed inset-0 z-40 hidden items-center justify-center bg-black/80 backdrop-blur-sm p-4">
+    <div class="bg-[#1e2024] border border-white/15 rounded-2xl max-w-md w-full max-h-[84dvh] flex flex-col overflow-hidden shadow-2xl">
+      <div class="px-5 py-3.5 border-b border-white/10 flex items-center justify-between shrink-0">
+        <h2 class="text-sm sm:text-base font-black text-white">🎁 경품 현황 & 당첨 기록</h2>
+        <button onclick="closeInfoModal()" class="w-7 h-7 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-bold text-zinc-300 flex items-center justify-center">
+          ✕
+        </button>
+      </div>
+
+      <div class="p-4 overflow-y-auto space-y-4">
+        <div>
+          <h3 class="text-xs font-bold text-zinc-400 mb-2">전체 경품 라인업 (총 15장)</h3>
+          <div id="modal-prize-list" class="space-y-1.5">
+            <!-- JS 렌더링 -->
+          </div>
+        </div>
+
+        <div>
+          <h3 class="text-xs font-bold text-zinc-400 mb-2">나의 오픈 내역</h3>
+          <div id="modal-history-list" class="flex flex-wrap gap-1.5">
+            <!-- JS 렌더링 -->
+          </div>
+        </div>
+      </div>
+
+      <div class="px-4 py-3 border-t border-white/10 shrink-0">
+        <button onclick="closeInfoModal()" class="w-full py-2.5 rounded-xl bg-white/10 hover:bg-white/15 text-xs font-bold text-white transition">
+          닫기
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ======================================================================= -->
+  <!-- 🔄 초기화 확인 모달 -->
+  <!-- ======================================================================= -->
+  <div id="reset-dialog" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/80 backdrop-blur-sm p-4">
+    <div class="bg-[#202226] border border-white/15 rounded-2xl max-w-xs w-full p-5 text-center shadow-2xl">
+      <h3 class="text-base font-black text-white">쿠지 보드를 초기화할까요?</h3>
+      <p class="text-xs text-zinc-400 mt-2 leading-relaxed">
+        15장의 쿠지와 당첨 내역이 초기화되고 무작위로 다시 섞입니다. (등록한 누끼 사진은 유지됩니다)
+      </p>
+      <div class="grid grid-cols-2 gap-2 mt-5">
+        <button onclick="closeResetDialog()" class="py-2.5 rounded-xl bg-white/10 hover:bg-white/15 text-zinc-300 text-xs font-bold transition">
+          취소
+        </button>
+        <button onclick="performFullReset()" class="py-2.5 rounded-xl bg-[#d87848] hover:bg-[#c56738] text-white text-xs font-black transition">
+          새로 섞기
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. 하이큐!! 코즈메 켄마 15장 경품 구성 (자작 그림 없음)
+    // =========================================================================
+    const PRIZE_CONFIG = [
+      { rank: 'A', name: '코즈메 켄마 룩업', count: 1, accent: '#F59E0B', pillClass: 'bg-amber-400 text-zinc-950' },
+      { rank: 'B', name: '코즈메 켄마 맥세이프 그립톡', count: 1, accent: '#EF4444', pillClass: 'bg-red-500 text-white' },
+      { rank: 'C', name: '코즈메 켄마 미니피규어', count: 1, accent: '#3B82F6', pillClass: 'bg-blue-500 text-white' },
+      { rank: 'D', name: '코즈메 켄마 카드케이스', count: 1, accent: '#10B981', pillClass: 'bg-emerald-500 text-white' },
+      { rank: 'E', name: '초콜릿', count: 11, accent: '#9CA3AF', pillClass: 'bg-zinc-600 text-white' }
+    ];
+
+    const STORAGE_KEY_NUKKI = 'haikyuu_kenma_kuji_nukki_v1';
+    const STORAGE_KEY_RAW = 'haikyuu_kenma_kuji_raw_v1';
+
+    let savedNukkiPhotos = {}; // { A: dataURL, B: dataURL, ... }
+    let savedRawPhotos = {};   // 슬라이더 재조정용 원본 축소본 보관
+    let currentUploadRank = null;
+    let lastAdjustedRank = null;
+
+    let tickets = [];
+    let drawHistory = [];
+    let selectedIdx = null;
+
+    // =========================================================================
+    // 2. HTML5 Canvas Flood-Fill 자동 누끼(배경 제거 + 바운딩 박스 크롭) 엔진
+    // =========================================================================
+    function loadStoredPhotos() {
+      try {
+        const n = localStorage.getItem(STORAGE_KEY_NUKKI);
+        if (n) savedNukkiPhotos = JSON.parse(n);
+        const r = localStorage.getItem(STORAGE_KEY_RAW);
+        if (r) savedRawPhotos = JSON.parse(r);
+      } catch (e) {
+        savedNukkiPhotos = {};
+        savedRawPhotos = {};
+      }
+    }
+
+    function persistPhotos() {
+      try {
+        localStorage.setItem(STORAGE_KEY_NUKKI, JSON.stringify(savedNukkiPhotos));
+        localStorage.setItem(STORAGE_KEY_RAW, JSON.stringify(savedRawPhotos));
+      } catch (e) {
+        // 용량 초과 시 RAW 캐시 비우고 누끼 결과만 저장
+        try {
+          savedRawPhotos = {};
+          localStorage.removeItem(STORAGE_KEY_RAW);
+          localStorage.setItem(STORAGE_KEY_NUKKI, JSON.stringify(savedNukkiPhotos));
+        } catch (err) {}
+      }
+    }
+
+    function processImageWithFloodFillNukki(imageSrc, tolerance, bypassNukki) {
+      return new Promise((resolve) => {
+        const img = new Image();
+        img.onload = () => {
+          // 고화질 유지하면서 처리 속도와 localStorage 용량 최적화를 위해 최대 440px 리사이즈
+          const maxDim = 440;
+          let w = img.width;
+          let h = img.height;
+          if (w > maxDim || h > maxDim) {
+            if (w >= h) {
+              h = Math.round((h * maxDim) / w);
+              w = maxDim;
+            } else {
+              w = Math.round((w * maxDim) / h);
+              h = maxDim;
+            }
+          }
+
+          const canvas = document.createElement('canvas');
+          canvas.width = w;
+          canvas.height = h;
+          const ctx = canvas.getContext('2d', { willReadFrequently: true });
+          ctx.drawImage(img, 0, 0, w, h);
+
+          if (bypassNukki) {
+            resolve(canvas.toDataURL('image/png'));
+            return;
+          }
+
+          const imgData = ctx.getImageData(0, 0, w, h);
+          const data = imgData.data;
+          const visited = new Uint8Array(w * h);
+          const queue = new Int32Array(w * h);
+          let head = 0;
+          let tail = 0;
+
+          // 외곽 테두리(상/하/좌/우) 픽셀들을 시드로 추가하여 인접한 단색/그라데이션 배경을 Flood-Fill
+          function enqueueIfValid(x, y) {
+            const idx = y * w + x;
+            if (!visited[idx]) {
+              visited[idx] = 1;
+              queue[tail++] = idx;
+            }
+          }
+
+          for (let x = 0; x < w; x++) {
+            enqueueIfValid(x, 0);
+            enqueueIfValid(x, h - 1);
+          }
+          for (let y = 0; y < h; y++) {
+            enqueueIfValid(0, y);
+            enqueueIfValid(w - 1, y);
+          }
+
+          // 모서리 4곳의 기준 배경색 추출 (연살구 그라데이션이나 흰색 여백 대응)
+          const corners = [
+            0,
+            (w - 1) * 4,
+            ((h - 1) * w) * 4,
+            ((h - 1) * w + (w - 1)) * 4
+          ];
+          const cornerColors = corners.map(c => [data[c], data[c + 1], data[c + 2]]);
+
+          function colorDist(r1, g1, b1, r2, g2, b2) {
+            const dr = r1 - r2;
+            const dg = g1 - g2;
+            const db = b1 - b2;
+            return Math.sqrt(dr * dr + dg * dg + db * db);
+          }
+
+          // 첫 번째 패스: 가장자리부터 연결된 배경 Flood-Fill (그라데이션 대응을 위해 이웃 픽셀과의 연속성 + 모서리 기준색 동시 체크)
+          const tolSq = tolerance * 1.15;
+          const stepTol = Math.max(10, tolerance * 0.48);
+
+          while (head < tail) {
+            const currIdx = queue[head++];
+            const cx = currIdx % w;
+            const cy = (currIdx - cx) / w;
+            const pOffset = currIdx * 4;
+
+            const r = data[pOffset];
+            const g = data[pOffset + 1];
+            const b = data[pOffset + 2];
+
+            // 모서리 배경색 중 하나와 허용 오차 이내인지 검사
+            let matchesCorner = false;
+            for (let k = 0; k < cornerColors.length; k++) {
+              if (colorDist(r, g, b, cornerColors[k][0], cornerColors[k][1], cornerColors[k][2]) <= tolSq) {
+                matchesCorner = true;
+                break;
+              }
+            }
+
+            if (!matchesCorner) {
+              // 경계 안티앨리어싱 반투명 처리
+              continue;
+            }
+
+            // 배경 픽셀 투명화
+            data[pOffset + 3] = 0;
+
+            // 4방향 이웃 탐색
+            const neighbors = [
+              cx > 0 ? currIdx - 1 : -1,
+              cx < w - 1 ? currIdx + 1 : -1,
+              cy > 0 ? currIdx - w : -1,
+              cy < h - 1 ? currIdx + w : -1
+            ];
+
+            for (let n = 0; n < 4; n++) {
+              const nIdx = neighbors[n];
+              if (nIdx !== -1 && !visited[nIdx]) {
+                const nOff = nIdx * 4;
+                const localDiff = colorDist(r, g, b, data[nOff], data[nOff + 1], data[nOff + 2]);
+                if (localDiff <= stepTol) {
+                  visited[nIdx] = 1;
+                  queue[tail++] = nIdx;
+                }
+              }
+            }
+          }
+
+          // 경계면 페더링(1px 반투명 부드럽게 다듬기)
+          const alphaCopy = new Uint8ClampedArray(w * h);
+          for (let i = 0; i < w * h; i++) alphaCopy[i] = data[i * 4 + 3];
+
+          for (let y = 1; y < h - 1; y++) {
+            for (let x = 1; x < w - 1; x++) {
+              const idx = y * w + x;
+              if (alphaCopy[idx] > 0) {
+                let transparentNeighbors = 0;
+                if (alphaCopy[idx - 1] === 0) transparentNeighbors++;
+                if (alphaCopy[idx + 1] === 0) transparentNeighbors++;
+                if (alphaCopy[idx - w] === 0) transparentNeighbors++;
+                if (alphaCopy[idx + w] === 0) transparentNeighbors++;
+
+                if (transparentNeighbors >= 2) {
+                  data[idx * 4 + 3] = 110;
+                } else if (transparentNeighbors === 1) {
+                  data[idx * 4 + 3] = 200;
+                }
+              }
+            }
+          }
+
+          ctx.putImageData(imgData, 0, 0);
+
+          // 가장 큰 연결 컴포넌트(메인 상품 피사체)만 남기고 하단 텍스트/잡티 제거 후 바운딩 박스 크롭
+          const compVisited = new Uint8Array(w * h);
+          let bestPixels = [];
+
+          for (let y = 0; y < h; y++) {
+            for (let x = 0; x < w; x++) {
+              const startIdx = y * w + x;
+              if (data[startIdx * 4 + 3] > 30 && !compVisited[startIdx]) {
+                const comp = [];
+                let qh = 0;
+                let qt = 0;
+                compVisited[startIdx] = 1;
+                queue[qt++] = startIdx;
+
+                while (qh < qt) {
+                  const ci = queue[qh++];
+                  comp.push(ci);
+                  const px = ci % w;
+                  const py = (ci - px) / w;
+
+                  if (px > 0 && !compVisited[ci - 1] && data[(ci - 1) * 4 + 3] > 30) {
+                    compVisited[ci - 1] = 1;
+                    queue[qt++] = ci - 1;
+                  }
+                  if (px < w - 1 && !compVisited[ci + 1] && data[(ci + 1) * 4 + 3] > 30) {
+                    compVisited[ci + 1] = 1;
+                    queue[qt++] = ci + 1;
+                  }
+                  if (py > 0 && !compVisited[ci - w] && data[(ci - w) * 4 + 3] > 30) {
+                    compVisited[ci - w] = 1;
+                    queue[qt++] = ci - w;
+                  }
+                  if (py < h - 1 && !compVisited[ci + w] && data[(ci + w) * 4 + 3] > 30) {
+                    compVisited[ci + w] = 1;
+                    queue[qt++] = ci + w;
+                  }
+                }
+
+                if (comp.length > bestPixels.length) {
+                  bestPixels = comp;
+                }
+              }
+            }
+          }
+
+          if (bestPixels.length > 40) {
+            const keepMask = new Uint8Array(w * h);
+            let minX = w, minY = h, maxX = 0, maxY = 0;
+
+            for (let i = 0; i < bestPixels.length; i++) {
+              const idx = bestPixels[i];
+              keepMask[idx] = 1;
+              const px = idx % w;
+              const py = (idx - px) / w;
+              if (px < minX) minX = px;
+              if (px > maxX) maxX = px;
+              if (py < minY) minY = py;
+              if (py > maxY) maxY = py;
+            }
+
+            // 메인 피사체 외 분리된 텍스트/노이즈 투명화
+            for (let i = 0; i < w * h; i++) {
+              if (!keepMask[i]) {
+                data[i * 4 + 3] = 0;
+              }
+            }
+            ctx.putImageData(imgData, 0, 0);
+
+            // 여백 6px 포함하여 타이트하게 크롭
+            const pad = 6;
+            const cx = Math.max(0, minX - pad);
+            const cy = Math.max(0, minY - pad);
+            const cw = Math.min(w - cx, maxX - minX + 1 + pad * 2);
+            const ch = Math.min(h - cy, maxY - minY + 1 + pad * 2);
+
+            const cropCanvas = document.createElement('canvas');
+            cropCanvas.width = cw;
+            cropCanvas.height = ch;
+            const cropCtx = cropCanvas.getContext('2d');
+            cropCtx.drawImage(canvas, cx, cy, cw, ch, 0, 0, cw, ch);
+
+            resolve(cropCanvas.toDataURL('image/png'));
+          } else {
+            resolve(canvas.toDataURL('image/png'));
+          }
+        };
+        img.src = imageSrc;
+      });
+    }
+
+    // 파일 선택 트리거
+    const fileInput = document.getElementById('nukki-file-input');
+    function triggerPhotoSelect(rank) {
+      currentUploadRank = rank;
+      fileInput.value = '';
+      fileInput.click();
+    }
+
+    fileInput.addEventListener('change', (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file || !currentUploadRank) return;
+
+      const rank = currentUploadRank;
+      lastAdjustedRank = rank;
+
+      const reader = new FileReader();
+      reader.onload = async (ev) => {
+        const rawSrc = ev.target.result;
+        // 원본 축소 캐시 저장 (강도 조절 슬라이더 재적용 가능하도록)
+        const resizedRaw = await processImageWithFloodFillNukki(rawSrc, 0, true);
+        savedRawPhotos[rank] = resizedRaw;
+
+        const tol = parseInt(document.getElementById('nukki-tolerance').value, 10) || 34;
+        const bypass = document.getElementById('nukki-bypass-toggle').checked;
+        const nukkiDataUrl = await processImageWithFloodFillNukki(resizedRaw, tol, bypass);
+
+        savedNukkiPhotos[rank] = nukkiDataUrl;
+        persistPhotos();
+        renderNukkiModalList();
+        renderBoardUI();
+      };
+      reader.readAsDataURL(file);
+    });
+
+    async function onNukkiOptionChange() {
+      const tol = parseInt(document.getElementById('nukki-tolerance').value, 10) || 34;
+      document.getElementById('tolerance-val').textContent = tol;
+      const bypass = document.getElementById('nukki-bypass-toggle').checked;
+
+      // 원본 캐시가 있는 모든 등급에 새 누끼 강도 즉시 반영
+      const ranksWithRaw = Object.keys(savedRawPhotos);
+      for (const r of ranksWithRaw) {
+        savedNukkiPhotos[r] = await processImageWithFloodFillNukki(savedRawPhotos[r], tol, bypass);
+      }
+      if (ranksWithRaw.length > 0) {
+        persistPhotos();
+        renderNukkiModalList();
+        renderBoardUI();
+      }
+    }
+
+    function removeRankPhoto(rank) {
+      delete savedNukkiPhotos[rank];
+      delete savedRawPhotos[rank];
+      persistPhotos();
+      renderNukkiModalList();
+      renderBoardUI();
+    }
+
+    function clearAllNukkiPhotos() {
+      savedNukkiPhotos = {};
+      savedRawPhotos = {};
+      persistPhotos();
+      renderNukkiModalList();
+      renderBoardUI();
+    }
+
+    function openNukkiModal() {
+      renderNukkiModalList();
+      const m = document.getElementById('nukki-modal');
+      m.classList.remove('hidden');
+      m.classList.add('flex');
+    }
+
+    function closeNukkiModal() {
+      const m = document.getElementById('nukki-modal');
+      m.classList.add('hidden');
+      m.classList.remove('flex');
+    }
+
+    function renderNukkiModalList() {
+      const container = document.getElementById('nukki-rank-list');
+      container.innerHTML = PRIZE_CONFIG.map(p => {
+        const photoUrl = savedNukkiPhotos[p.rank];
+        return `
+          <div class="flex items-center justify-between gap-3 p-2.5 rounded-xl bg-white/[0.04] border border-white/10">
+            <div class="flex items-center gap-3 min-w-0">
+              <!-- 투명 누끼 미리보기 박스 -->
+              <div class="w-14 h-14 rounded-xl checkerboard-bg border border-white/15 flex items-center justify-center overflow-hidden shrink-0 p-1">
+                ${
+                  photoUrl
+                    ? `<img src="${photoUrl}" alt="${p.name}" class="max-w-full max-h-full object-contain prize-photo-shadow" />`
+                    : `<span class="px-2 py-0.5 rounded text-xs font-black ${p.pillClass}">${p.rank}상</span>`
+                }
+              </div>
+
+              <div class="min-w-0">
+                <div class="flex items-center gap-1.5">
+                  <span class="px-1.5 py-0.2 rounded text-[10px] font-black ${p.pillClass}">${p.rank}상</span>
+                  <span class="text-[10px] font-bold ${photoUrl ? 'text-emerald-400' : 'text-zinc-500'}">
+                    ${photoUrl ? '✓ 누끼 적용됨' : '미등록'}
+                  </span>
+                </div>
+                <p class="text-xs sm:text-sm font-bold text-white truncate mt-0.5">${p.name}</p>
+              </div>
+            </div>
+
+            <div class="flex items-center gap-1.5 shrink-0">
+              ${
+                photoUrl
+                  ? `<button onclick="removeRankPhoto('${p.rank}')" class="px-2 py-1.5 rounded-lg bg-white/10 hover:bg-red-500/30 text-[11px] font-bold text-zinc-300 transition">삭제</button>`
+                  : ''
+              }
+              <button onclick="triggerPhotoSelect('${p.rank}')" class="px-3 py-1.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-zinc-950 text-xs font-black transition active:scale-95">
+                ${photoUrl ? '변경' : '사진 선택'}
+              </button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    // =========================================================================
+    // 3. Web Audio API 실시간 종이 파열음 합성
+    // =========================================================================
+    let audioCtx = null;
+    let noiseBuffer = null;
+
+    function ensureAudio() {
+      if (!audioCtx) {
+        const Ctx = window.AudioContext || window.webkitAudioContext;
+        audioCtx = new Ctx();
+        const length = audioCtx.sampleRate * 2;
+        noiseBuffer = audioCtx.createBuffer(1, length, audioCtx.sampleRate);
+        const output = noiseBuffer.getChannelData(0);
+        let b0 = 0, b1 = 0, b2 = 0;
+        for (let i = 0; i < length; i++) {
+          const white = Math.random() * 2 - 1;
+          b0 = 0.99765 * b0 + white * 0.0990460;
+          b1 = 0.96300 * b1 + white * 0.2965164;
+          b2 = 0.57000 * b2 + white * 1.0526913;
+          output[i] = (b0 + b1 + b2 + white * 0.1848) * 0.22;
+        }
+      }
+      if (audioCtx.state === 'suspended') {
+        audioCtx.resume();
+      }
+    }
+
+    function playPaperRipBurst(velocityRatio = 1) {
+      try {
+        ensureAudio();
+        const now = audioCtx.currentTime;
+        const duration = 0.045 + Math.min(0.05, velocityRatio * 0.02);
+
+        const src = audioCtx.createBufferSource();
+        src.buffer = noiseBuffer;
+        const offset = Math.random() * 1.5;
+
+        const bandpass = audioCtx.createBiquadFilter();
+        bandpass.type = 'bandpass';
+        bandpass.frequency.setValueAtTime(1900 + Math.random() * 1200, now);
+        bandpass.Q.value = 1.6;
+
+        const highshelf = audioCtx.createBiquadFilter();
+        highshelf.type = 'highshelf';
+        highshelf.frequency.value = 3200;
+        highshelf.gain.value = 6;
+
+        const gain = audioCtx.createGain();
+        const peak = Math.min(0.45, 0.2 + velocityRatio * 0.18);
+        gain.gain.setValueAtTime(peak, now);
+        gain.gain.exponentialRampToValueAtTime(0.008, now + duration);
+
+        src.connect(bandpass);
+        bandpass.connect(highshelf);
+        highshelf.connect(gain);
+        gain.connect(audioCtx.destination);
+
+        src.start(now, offset, duration);
+      } catch (e) {}
+    }
+
+    function playFinalTearAndChime(rank) {
+      try {
+        ensureAudio();
+        const now = audioCtx.currentTime;
+
+        const src = audioCtx.createBufferSource();
+        src.buffer = noiseBuffer;
+        const filter = audioCtx.createBiquadFilter();
+        filter.type = 'bandpass';
+        filter.frequency.setValueAtTime(1600, now);
+        filter.frequency.exponentialRampToValueAtTime(4200, now + 0.22);
+        filter.Q.value = 1.2;
+
+        const gain = audioCtx.createGain();
+        gain.gain.setValueAtTime(0.42, now);
+        gain.gain.exponentialRampToValueAtTime(0.005, now + 0.24);
+
+        src.connect(filter);
+        filter.connect(gain);
+        gain.connect(audioCtx.destination);
+        src.start(now, 0.1, 0.25);
+
+        const freqs = (rank === 'A' || rank === 'B')
+          ? [523.25, 659.25, 783.99, 1046.5]
+          : (rank === 'C' || rank === 'D')
+            ? [523.25, 659.25, 783.99]
+            : [440, 523.25];
+
+        freqs.forEach((f, idx) => {
+          const osc = audioCtx.createOscillator();
+          const g = audioCtx.createGain();
+          osc.type = (rank === 'A' || rank === 'B') ? 'triangle' : 'sine';
+          osc.frequency.setValueAtTime(f, now + 0.12 + idx * 0.075);
+          g.gain.setValueAtTime(0.16, now + 0.12 + idx * 0.075);
+          g.gain.exponentialRampToValueAtTime(0.001, now + 0.12 + idx * 0.075 + 0.35);
+          osc.connect(g);
+          g.connect(audioCtx.destination);
+          osc.start(now + 0.12 + idx * 0.075);
+          osc.stop(now + 0.12 + idx * 0.075 + 0.35);
+        });
+      } catch (e) {}
+    }
+
+    // =========================================================================
+    // 4. 15장 쿠지 초기화 및 원스크린 보드 렌더링
+    // =========================================================================
+    function initKujiDeck() {
+      const pool = [];
+      PRIZE_CONFIG.forEach(item => {
+        for (let i = 0; i < item.count; i++) {
+          pool.push(item.rank);
+        }
+      });
+
+      for (let i = pool.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [pool[i], pool[j]] = [pool[j], pool[i]];
+      }
+
+      tickets = pool.map((rank, i) => ({
+        no: i + 1,
+        rank,
+        opened: false
+      }));
+      drawHistory = [];
+      renderBoardUI();
+    }
+
+    function renderBoardUI() {
+      const remainCount = tickets.filter(t => !t.opened).length;
+      document.getElementById('remain-badge').textContent = remainCount;
+      document.getElementById('history-count-dot').textContent = drawHistory.length;
+
+      const grid = document.getElementById('kuji-grid');
+      grid.innerHTML = tickets.map((t, idx) => {
+        const noText = String(t.no).padStart(2, '0');
+        const info = PRIZE_CONFIG.find(p => p.rank === t.rank);
+        const photoUrl = savedNukkiPhotos[t.rank];
+
+        if (!t.opened) {
+          return `
+            <div class="ticket-cell">
+              <div onclick="openTearModal(${idx})" class="kuji-ticket-card" role="button" tabindex="0" aria-label="${noText}번 쿠지 뜯기">
+                <div class="octagon-white-rim">
+                  <div class="octagon-dark-core" style="background: linear-gradient(135deg, #e08253 0%, #c86435 100%);">
+                    <div>
+                      <div class="h-1.5 sm:h-2 bg-[#2557d6] w-full"></div>
+                      <div class="h-1 sm:h-1.5 bg-white w-full"></div>
+                    </div>
+                    <div class="flex-1 flex flex-col items-center justify-center leading-tight">
+                      <span class="text-[11px] sm:text-sm font-black text-white drop-shadow-sm">No.${noText}</span>
+                      <span class="text-[9px] sm:text-[11px] font-bold text-white/90 mt-0.5">▶ OPEN</span>
+                    </div>
+                    <div class="h-1.5 sm:h-2 bg-[#6b7280] w-full"></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          `;
+        } else {
+          return `
+            <div class="ticket-cell">
+              <div class="kuji-ticket-card opened">
+                <div class="octagon-white-rim">
+                  <div class="octagon-dark-core">
+                    <div>
+                      <div class="h-1.5 sm:h-2 bg-[#2557d6] w-full"></div>
+                      <div class="h-1 sm:h-1.5 bg-white w-full"></div>
+                    </div>
+                    <div class="flex-1 flex flex-col items-center justify-center px-1 text-center leading-tight min-h-0">
+                      <div class="flex items-center justify-center gap-1.5">
+                        ${
+                          photoUrl
+                            ? `<img src="${photoUrl}" alt="${info.name}" class="w-7 h-7 sm:w-10 sm:h-10 object-contain shrink-0 prize-photo-shadow" />`
+                            : ''
+                        }
+                        <div class="font-black flex items-baseline">
+                          <span class="text-base sm:text-xl leading-none" style="color:${info.accent}">${t.rank}</span>
+                          <span class="text-[10px] sm:text-xs ml-0.5 text-zinc-200">상</span>
+                        </div>
+                      </div>
+                      <span class="text-[9px] sm:text-[10px] text-zinc-300 font-medium truncate max-w-full mt-0.5">${info.name}</span>
+                    </div>
+                    <div class="h-1.5 sm:h-2 bg-[#6b7280] w-full"></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          `;
+        }
+      }).join('');
+
+      renderInfoModalContent();
+    }
+
+    function renderInfoModalContent() {
+      const listEl = document.getElementById('modal-prize-list');
+      listEl.innerHTML = PRIZE_CONFIG.map(p => {
+        const left = tickets.filter(t => !t.opened && t.rank === p.rank).length;
+        const empty = left === 0;
+        const photoUrl = savedNukkiPhotos[p.rank];
+
+        return `
+          <div class="flex items-center justify-between px-3 py-2 rounded-xl border ${
+            empty ? 'bg-black/30 border-white/5 opacity-45' : 'bg-white/[0.04] border-white/10'
+          }">
+            <div class="flex items-center gap-2.5 min-w-0">
+              ${
+                photoUrl
+                  ? `<div class="w-10 h-10 shrink-0 flex items-center justify-center">
+                       <img src="${photoUrl}" alt="${p.name}" class="max-w-full max-h-full object-contain prize-photo-shadow" />
+                     </div>`
+                  : `<span class="px-2 py-1 rounded text-xs font-black shrink-0 ${p.pillClass}">${p.rank}상</span>`
+              }
+              <div class="min-w-0">
+                ${
+                  photoUrl
+                    ? `<span class="inline-block px-1.5 py-0.2 rounded text-[10px] font-black mb-0.5 ${p.pillClass}">${p.rank}상</span>`
+                    : ''
+                }
+                <p class="text-xs sm:text-sm font-bold text-zinc-100 truncate">${p.name}</p>
+              </div>
+            </div>
+            <span class="text-xs font-black ml-2 shrink-0 ${empty ? 'text-zinc-500' : 'text-amber-400'}">
+              ${left} / ${p.count}
+            </span>
+          </div>
+        `;
+      }).join('');
+
+      const histEl = document.getElementById('modal-history-list');
+      if (drawHistory.length === 0) {
+        histEl.innerHTML = `<p class="text-xs text-zinc-500 py-2">아직 개봉한 쿠지가 없습니다.</p>`;
+      } else {
+        histEl.innerHTML = drawHistory.map(h => {
+          const info = PRIZE_CONFIG.find(p => p.rank === h.rank);
+          const photoUrl = savedNukkiPhotos[h.rank];
+          return `
+            <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white/5 border border-white/10 text-xs">
+              ${photoUrl ? `<img src="${photoUrl}" alt="${info.name}" class="w-4 h-4 object-contain shrink-0" />` : ''}
+              <strong class="px-1.5 py-0.2 rounded text-[10px] ${info.pillClass}">${h.rank}상</strong>
+              <span class="text-zinc-200 font-medium">${info.name}</span>
+              <span class="text-zinc-500 text-[10px]">(#${String(h.no).padStart(2, '0')})</span>
+            </span>
+          `;
+        }).join('');
+      }
+    }
+
+    function openInfoModal() {
+      renderInfoModalContent();
+      const m = document.getElementById('info-modal');
+      m.classList.remove('hidden');
+      m.classList.add('flex');
+    }
+
+    function closeInfoModal() {
+      const m = document.getElementById('info-modal');
+      m.classList.add('hidden');
+      m.classList.remove('flex');
+    }
+
+    // =========================================================================
+    // 5. HTML5 캔버스 리얼 종이 뜯기 & 3D 말림(Curl) 물리 엔진
+    // =========================================================================
+    const tearCanvas = document.getElementById('paper-tear-canvas');
+    const tCtx = tearCanvas.getContext('2d');
+
+    const paperState = {
+      active: false,
+      dragging: false,
+      ripped: false,
+      progress: 0,
+      targetProgress: 0,
+      pullAngleY: 0,
+      startX: 0,
+      startY: 0,
+      lastX: 0,
+      lastTime: 0,
+      lastNotch: 0,
+      ticketNoStr: '01',
+      topJagged: [],
+      bottomJagged: [],
+      crumbs: [],
+      flyOut: { x: 0, y: 0, vx: 0, vy: 0, rot: 0, vRot: 0, alpha: 1 },
+      animId: null
+    };
+
+    function getGeometry() {
+      const stage = document.getElementById('hero-ticket-stage');
+      const rect = stage.getBoundingClientRect();
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+      const pad = 16;
+      const offX = 30;
+      const offY = 40;
+
+      const coverX = offX + pad;
+      const coverY = offY + pad;
+      const coverW = rect.width - pad * 2;
+      const coverH = rect.height - pad * 2;
+
+      return { dpr, coverX, coverY, coverW, coverH, canvasW: rect.width + 90, canvasH: rect.height + 120 };
+    }
+
+    function setupTearCanvas() {
+      const geo = getGeometry();
+      tearCanvas.width = geo.canvasW * geo.dpr;
+      tearCanvas.height = geo.canvasH * geo.dpr;
+      tCtx.setTransform(geo.dpr, 0, 0, geo.dpr, 0, 0);
+    }
+
+    function generatePaperFibers() {
+      paperState.topJagged = [];
+      paperState.bottomJagged = [];
+      for (let i = 0; i <= 40; i++) {
+        paperState.topJagged.push((Math.random() - 0.5) * 4.5);
+        paperState.bottomJagged.push((Math.random() - 0.5) * 4.5);
+      }
+    }
+
+    function traceOctagonPath(ctx, x, y, w, h) {
+      const cx = w * 0.13;
+      const cy = h * 0.18;
+      ctx.beginPath();
+      ctx.moveTo(x + cx, y);
+      ctx.lineTo(x + w - cx, y);
+      ctx.lineTo(x + w, y + cy);
+      ctx.lineTo(x + w, y + h - cy);
+      ctx.lineTo(x + w - cx, y + h);
+      ctx.lineTo(x + cx, y + h);
+      ctx.lineTo(x, y + h - cy);
+      ctx.lineTo(x, y + cy);
+      ctx.closePath();
+    }
+
+    function spawnPaperCrumbs(x, yTop, yBottom, count) {
+      for (let i = 0; i < count; i++) {
+        const isTop = Math.random() > 0.5;
+        paperState.crumbs.push({
+          x: x + (Math.random() - 0.5) * 8,
+          y: (isTop ? yTop : yBottom) + (Math.random() - 0.5) * 10,
+          vx: (Math.random() - 0.3) * 3.2,
+          vy: (isTop ? -1 : 1) * (0.8 + Math.random() * 2.2),
+          w: 2 + Math.random() * 3.5,
+          h: 1.5 + Math.random() * 2.5,
+          rot: Math.random() * Math.PI * 2,
+          vRot: (Math.random() - 0.5) * 0.25,
+          alpha: 0.95
+        });
+      }
+    }
+
+    function renderPaperLoop() {
+      if (!paperState.active) return;
+
+      const geo = getGeometry();
+      const { coverX, coverY, coverW, coverH, canvasW, canvasH } = geo;
+      tCtx.clearRect(0, 0, canvasW, canvasH);
+
+      if (!paperState.ripped) {
+        const lerpSpeed = paperState.dragging ? 0.38 : 0.2;
+        paperState.progress += (paperState.targetProgress - paperState.progress) * lerpSpeed;
+        if (!paperState.dragging && paperState.progress < 0.002) {
+          paperState.progress = 0;
+        }
+      }
+
+      const p = paperState.progress;
+      const tearX = coverX + coverW * p;
+
+      // 1) 남은 오른쪽 덮개 영역
+      if (!paperState.ripped && p < 0.99) {
+        tCtx.save();
+        tCtx.beginPath();
+        tCtx.rect(tearX - 2, coverY - 10, coverW - coverW * p + 20, coverH + 20);
+        tCtx.clip();
+
+        traceOctagonPath(tCtx, coverX, coverY, coverW, coverH);
+        tCtx.fillStyle = '#ffffff';
+        tCtx.fill();
+
+        traceOctagonPath(tCtx, coverX + 4, coverY + 4, coverW - 8, coverH - 8);
+        const grad = tCtx.createLinearGradient(coverX, coverY, coverX + coverW, coverY + coverH);
+        grad.addColorStop(0, '#e08253');
+        grad.addColorStop(1, '#c86435');
+        tCtx.fillStyle = grad;
+        tCtx.fill();
+
+        tCtx.save();
+        traceOctagonPath(tCtx, coverX + 4, coverY + 4, coverW - 8, coverH - 8);
+        tCtx.clip();
+
+        tCtx.fillStyle = '#2557d6';
+        tCtx.fillRect(coverX + 4, coverY + 4, coverW - 8, 16);
+
+        tCtx.fillStyle = '#f8fafc';
+        tCtx.fillRect(coverX + 4, coverY + 20, coverW - 8, 13);
+
+        tCtx.fillStyle = '#6b7280';
+        tCtx.fillRect(coverX + 4, coverY + coverH - 22, coverW - 8, 18);
+
+        tCtx.fillStyle = 'rgba(255,255,255,0.92)';
+        tCtx.font = '900 10px "Noto Sans KR", sans-serif';
+        tCtx.fillText('ICHIBAN KUJI', coverX + 42, coverY + 15);
+        tCtx.fillText(`No.${paperState.ticketNoStr}`, coverX + coverW - 74, coverY + 15);
+
+        tCtx.fillStyle = '#374151';
+        tCtx.font = '800 9px "Noto Sans KR", sans-serif';
+        tCtx.textAlign = 'center';
+        tCtx.fillText('HAIKYU!! KOZUME KENMA', coverX + coverW / 2, coverY + 30);
+        tCtx.textAlign = 'left';
+
+        // 절취선(미싱선) 점선
+        tCtx.strokeStyle = 'rgba(255, 255, 255, 0.78)';
+        tCtx.lineWidth = 2;
+        tCtx.setLineDash([5, 4]);
+        tCtx.strokeRect(coverX + 10, coverY + 10, coverW - 20, coverH - 20);
+        tCtx.setLineDash([]);
+
+        // 좌측 화살표 손잡이 탭
+        if (p < 0.12) {
+          const pulse = Math.sin(Date.now() / 180) * 4;
+          const tabX = coverX + 20 + pulse;
+          const tabY = coverY + coverH / 2 - 19;
+
+          tCtx.fillStyle = 'rgba(0, 0, 0, 0.3)';
+          tCtx.beginPath();
+          tCtx.roundRect(tabX, tabY, 84, 38, 10);
+          tCtx.fill();
+
+          tCtx.strokeStyle = 'rgba(255, 255, 255, 0.75)';
+          tCtx.lineWidth = 1.5;
+          tCtx.stroke();
+
+          tCtx.fillStyle = '#ffffff';
+          tCtx.font = '900 13px "Noto Sans KR", sans-serif';
+          tCtx.fillText('▶ OPEN', tabX + 14, tabY + 24);
+        }
+
+        tCtx.fillStyle = 'rgba(255, 255, 255, 0.75)';
+        tCtx.font = '700 12px "Noto Sans KR", sans-serif';
+        tCtx.fillText('▶ ▶ ▶', coverX + coverW - 66, coverY + coverH / 2 + 4);
+
+        tCtx.restore();
+        tCtx.restore();
+
+        // 2) 절취선 상하단 찢어진 흰 종이 섬유질
+        if (p > 0.01) {
+          drawTornPaperEdges(tCtx, coverX, coverY, coverW, coverH, p);
+        }
+
+        // 3) 3D 둥글게 말려 젖혀지는 종이 플랩
+        if (p > 0.005) {
+          drawCurledFlap(tCtx, coverX, coverY, coverW, coverH, p, paperState.pullAngleY);
+        }
+      }
+
+      // 4) 75% 이상 뜯었을 때 회전하며 날아가는 종이 띠
+      if (paperState.ripped && paperState.flyOut.alpha > 0.01) {
+        const f = paperState.flyOut;
+        f.x += f.vx;
+        f.y += f.vy;
+        f.vy += 0.65;
+        f.rot += f.vRot;
+        f.alpha -= 0.028;
+
+        tCtx.save();
+        tCtx.globalAlpha = Math.max(0, f.alpha);
+        tCtx.translate(f.x, f.y);
+        tCtx.rotate(f.rot);
+
+        const rollW = 44;
+        const rollH = coverH * 0.96;
+        const rollGrad = tCtx.createLinearGradient(-rollW / 2, 0, rollW / 2, 0);
+        rollGrad.addColorStop(0, '#d87848');
+        rollGrad.addColorStop(0.35, '#f9fafb');
+        rollGrad.addColorStop(0.75, '#e5e7eb');
+        rollGrad.addColorStop(1, '#9ca3af');
+
+        tCtx.fillStyle = rollGrad;
+        tCtx.shadowColor = 'rgba(0,0,0,0.45)';
+        tCtx.shadowBlur = 14;
+        tCtx.shadowOffsetY = 8;
+        tCtx.beginPath();
+        tCtx.roundRect(-rollW / 2, -rollH / 2, rollW, rollH, 10);
+        tCtx.fill();
+        tCtx.restore();
+      }
+
+      // 5) 종이 부스러기 파티클 업데이트
+      paperState.crumbs.forEach(c => {
+        c.x += c.vx;
+        c.y += c.vy;
+        c.vy += 0.14;
+        c.rot += c.vRot;
+        c.alpha -= 0.025;
+
+        tCtx.save();
+        tCtx.globalAlpha = Math.max(0, c.alpha);
+        tCtx.translate(c.x, c.y);
+        tCtx.rotate(c.rot);
+        tCtx.fillStyle = '#f8fafc';
+        tCtx.fillRect(-c.w / 2, -c.h / 2, c.w, c.h);
+        tCtx.restore();
+      });
+      paperState.crumbs = paperState.crumbs.filter(c => c.alpha > 0);
+
+      paperState.animId = requestAnimationFrame(renderPaperLoop);
+    }
+
+    function drawTornPaperEdges(ctx, coverX, coverY, coverW, coverH, p) {
+      const steps = Math.floor(p * 36);
+      if (steps < 1) return;
+
+      ctx.save();
+      ctx.fillStyle = '#f3f4f6';
+      ctx.shadowColor = 'rgba(0,0,0,0.4)';
+      ctx.shadowBlur = 3;
+
+      ctx.beginPath();
+      ctx.moveTo(coverX + 18, coverY + 2);
+      for (let i = 0; i <= steps; i++) {
+        const ratio = i / 36;
+        const px = coverX + 18 + (coverW - 36) * ratio;
+        const jag = paperState.topJagged[i] || 0;
+        ctx.lineTo(px, coverY + 5 + jag);
+      }
+      ctx.lineTo(coverX + 18 + (coverW - 36) * p, coverY + 1);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.beginPath();
+      ctx.moveTo(coverX + 18, coverY + coverH - 2);
+      for (let i = 0; i <= steps; i++) {
+        const ratio = i / 36;
+        const px = coverX + 18 + (coverW - 36) * ratio;
+        const jag = paperState.bottomJagged[i] || 0;
+        ctx.lineTo(px, coverY + coverH - 5 + jag);
+      }
+      ctx.lineTo(coverX + 18 + (coverW - 36) * p, coverY + coverH - 1);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.restore();
+    }
+
+    function drawCurledFlap(ctx, coverX, coverY, coverW, coverH, p, tiltY) {
+      const tearX = coverX + coverW * p;
+      const curlWidth = Math.min(60, 18 + p * 52);
+      const skewY = tiltY * 14 * Math.min(1, p * 2.5);
+
+      ctx.save();
+
+      // 속지 위 입체 그림자
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(tearX - 4, coverY + 4);
+      ctx.quadraticCurveTo(
+        tearX + curlWidth * 0.7 + 14,
+        coverY + coverH / 2 + skewY,
+        tearX - 4,
+        coverY + coverH - 4
+      );
+      ctx.closePath();
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.44)';
+      ctx.filter = 'blur(6px)';
+      ctx.fill();
+      ctx.restore();
+
+      // 말린 하얀 종이 뒷면 그라데이션
+      const rollGrad = ctx.createLinearGradient(tearX, coverY, tearX + curlWidth, coverY);
+      rollGrad.addColorStop(0.0, '#d1d5db');
+      rollGrad.addColorStop(0.28, '#ffffff');
+      rollGrad.addColorStop(0.72, '#f3f4f6');
+      rollGrad.addColorStop(0.92, '#d87848');
+      rollGrad.addColorStop(1.0, '#b45309');
+
+      ctx.beginPath();
+      ctx.moveTo(tearX, coverY + 3);
+      ctx.bezierCurveTo(
+        tearX + curlWidth * 0.45, coverY - 6 + skewY * 0.4,
+        tearX + curlWidth * 0.95, coverY - 4 + skewY,
+        tearX + curlWidth, coverY + 12 + skewY
+      );
+      ctx.lineTo(tearX + curlWidth, coverY + coverH - 12 + skewY);
+      ctx.bezierCurveTo(
+        tearX + curlWidth * 0.95, coverY + coverH + 4 + skewY,
+        tearX + curlWidth * 0.45, coverY + coverH + 6 + skewY * 0.4,
+        tearX, coverY + coverH - 3
+      );
+      ctx.closePath();
+
+      ctx.fillStyle = rollGrad;
+      ctx.fill();
+
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+
+      // 상/하단 나선 말림 단면
+      ctx.fillStyle = '#9ca3af';
+      ctx.beginPath();
+      ctx.ellipse(tearX + curlWidth * 0.55, coverY + 3 + skewY * 0.5, curlWidth * 0.25, 3, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.beginPath();
+      ctx.ellipse(tearX + curlWidth * 0.55, coverY + coverH - 3 + skewY * 0.5, curlWidth * 0.25, 3, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.restore();
+    }
+
+    // =========================================================================
+    // 6. 포인터 터치/마우스 드래그 제어
+    // =========================================================================
+    function openTearModal(idx) {
+      if (tickets[idx].opened) return;
+
+      selectedIdx = idx;
+      const ticket = tickets[idx];
+      const noStr = String(ticket.no).padStart(2, '0');
+
+      document.getElementById('hero-rank-letter').textContent = ticket.rank;
+      document.getElementById('hero-ticket-stage').classList.remove('jackpot-glow');
+      document.getElementById('reveal-result-box').classList.add('hidden');
+      document.getElementById('tear-guide-text').style.opacity = '1';
+      document.getElementById('modal-close-btn').classList.remove('hidden');
+
+      const modal = document.getElementById('tear-modal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+
+      paperState.active = true;
+      paperState.dragging = false;
+      paperState.ripped = false;
+      paperState.progress = 0;
+      paperState.targetProgress = 0;
+      paperState.pullAngleY = 0;
+      paperState.lastNotch = 0;
+      paperState.ticketNoStr = noStr;
+      paperState.crumbs = [];
+
+      generatePaperFibers();
+      setupTearCanvas();
+
+      if (paperState.animId) cancelAnimationFrame(paperState.animId);
+      renderPaperLoop();
+    }
+
+    function cancelTearModal() {
+      if (paperState.ripped) return;
+      paperState.active = false;
+      if (paperState.animId) cancelAnimationFrame(paperState.animId);
+      const modal = document.getElementById('tear-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+      selectedIdx = null;
+    }
+
+    tearCanvas.addEventListener('pointerdown', (e) => {
+      if (!paperState.active || paperState.ripped) return;
+      ensureAudio();
+      paperState.dragging = true;
+      paperState.startX = e.clientX;
+      paperState.startY = e.clientY;
+      paperState.lastX = e.clientX;
+      paperState.lastTime = performance.now();
+      tearCanvas.setPointerCapture(e.pointerId);
+    });
+
+    tearCanvas.addEventListener('pointermove', (e) => {
+      if (!paperState.dragging || paperState.ripped) return;
+
+      const geo = getGeometry();
+      const dx = e.clientX - paperState.startX;
+      const dy = e.clientY - paperState.startY;
+
+      let rawProgress = dx / (geo.coverW * 0.92);
+      if (rawProgress < 0) rawProgress = 0;
+      if (rawProgress > 1) rawProgress = 1;
+
+      paperState.targetProgress = rawProgress;
+      paperState.pullAngleY = Math.max(-1, Math.min(1, dy / 90));
+
+      const now = performance.now();
+      const dt = Math.max(1, now - paperState.lastTime);
+      const vx = Math.abs(e.clientX - paperState.lastX) / dt;
+      paperState.lastX = e.clientX;
+      paperState.lastTime = now;
+
+      const notch = Math.floor(rawProgress * 14);
+      if (notch > paperState.lastNotch) {
+        paperState.lastNotch = notch;
+        playPaperRipBurst(vx);
+        if (navigator.vibrate) navigator.vibrate(12);
+
+        const tearX = geo.coverX + geo.coverW * rawProgress;
+        spawnPaperCrumbs(tearX, geo.coverY + 4, geo.coverY + geo.coverH - 4, 3);
+      }
+
+      if (rawProgress >= 0.75) {
+        paperState.dragging = false;
+        triggerFullPaperDetach();
+      }
+    });
+
+    function onTearPointerEnd() {
+      if (!paperState.dragging || paperState.ripped) return;
+      paperState.dragging = false;
+
+      if (paperState.targetProgress >= 0.75) {
+        triggerFullPaperDetach();
+      } else {
+        paperState.targetProgress = 0;
+        paperState.pullAngleY = 0;
+        paperState.lastNotch = 0;
+      }
+    }
+
+    tearCanvas.addEventListener('pointerup', onTearPointerEnd);
+    tearCanvas.addEventListener('pointercancel', onTearPointerEnd);
+
+    // =========================================================================
+    // 7. 완전 분리 및 결과 표시
+    // =========================================================================
+    function triggerFullPaperDetach() {
+      if (paperState.ripped || selectedIdx === null) return;
+      paperState.ripped = true;
+      paperState.progress = 1;
+
+      const geo = getGeometry();
+      const ticket = tickets[selectedIdx];
+      ticket.opened = true;
+      drawHistory.unshift({ no: ticket.no, rank: ticket.rank });
+
+      const prize = PRIZE_CONFIG.find(p => p.rank === ticket.rank);
+      const photoUrl = savedNukkiPhotos[ticket.rank];
+
+      paperState.flyOut = {
+        x: geo.coverX + geo.coverW * 0.85,
+        y: geo.coverY + geo.coverH * 0.5,
+        vx: 7.5,
+        vy: -3.5,
+        rot: 0.12,
+        vRot: 0.08,
+        alpha: 1
+      };
+
+      spawnPaperCrumbs(geo.coverX + geo.coverW - 14, geo.coverY + 6, geo.coverY + geo.coverH - 6, 12);
+
+      if (navigator.vibrate) navigator.vibrate([25, 30, 45]);
+      playFinalTearAndChime(ticket.rank);
+
+      document.getElementById('modal-close-btn').classList.add('hidden');
+      document.getElementById('tear-guide-text').style.opacity = '0.3';
+
+      if (ticket.rank === 'A' || ticket.rank === 'B') {
+        document.getElementById('hero-ticket-stage').classList.add('jackpot-glow');
+        launchConfetti(ticket.rank === 'A' ? 130 : 80);
+      } else if (ticket.rank === 'C' || ticket.rank === 'D') {
+        launchConfetti(40);
+      }
+
+      setTimeout(() => {
+        const pill = document.getElementById('reveal-rank-pill');
+        pill.className = `inline-block px-3.5 py-1 rounded-full text-xs font-black mb-1.5 ${prize.pillClass}`;
+        pill.textContent = `${ticket.rank}상 당첨!`;
+
+        const photoWrap = document.getElementById('reveal-prize-photo-wrap');
+        const photoImg = document.getElementById('reveal-prize-photo');
+
+        if (photoUrl) {
+          photoImg.src = photoUrl;
+          photoWrap.classList.remove('hidden');
+        } else {
+          photoImg.src = '';
+          photoWrap.classList.add('hidden');
+        }
+
+        const spotlight = document.getElementById('reveal-spotlight');
+        if (['A', 'B', 'C', 'D'].includes(ticket.rank)) {
+          spotlight.classList.remove('hidden');
+        } else {
+          spotlight.classList.add('hidden');
+        }
+
+        document.getElementById('reveal-prize-name').textContent = prize.name;
+        document.getElementById('reveal-prize-sub').textContent =
+          ticket.rank === 'A'
+            ? '🎉 단 1개뿐인 최고 등급 경품에 당첨되셨습니다!'
+            : `${String(ticket.no).padStart(2, '0')}번 쿠지에서 획득한 상품입니다.`;
+
+        document.getElementById('reveal-result-box').classList.remove('hidden');
+        renderBoardUI();
+      }, 280);
+    }
+
+    function confirmAndReturnBoard() {
+      paperState.active = false;
+      if (paperState.animId) cancelAnimationFrame(paperState.animId);
+      const modal = document.getElementById('tear-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+      selectedIdx = null;
+    }
+
+    // =========================================================================
+    // 8. 초기화 모달 제어
+    // =========================================================================
+    function openResetDialog() {
+      const dlg = document.getElementById('reset-dialog');
+      dlg.classList.remove('hidden');
+      dlg.classList.add('flex');
+    }
+
+    function closeResetDialog() {
+      const dlg = document.getElementById('reset-dialog');
+      dlg.classList.add('hidden');
+      dlg.classList.remove('flex');
+    }
+
+    function performFullReset() {
+      closeResetDialog();
+      initKujiDeck();
+    }
+
+    // =========================================================================
+    // 9. 축하 폭죽 캔버스
+    // =========================================================================
+    const confCanvas = document.getElementById('confetti-canvas');
+    const cCtx = confCanvas.getContext('2d');
+    let particles = [];
+    let confAnimId = null;
+
+    function resizeConfetti() {
+      confCanvas.width = window.innerWidth;
+      confCanvas.height = window.innerHeight;
+      if (paperState.active) setupTearCanvas();
+    }
+    window.addEventListener('resize', resizeConfetti);
+    resizeConfetti();
+
+    function launchConfetti(count) {
+      const palette = ['#F59E0B', '#EF4444', '#3B82F6', '#10B981', '#FFFFFF'];
+      const originX = window.innerWidth / 2;
+      const originY = window.innerHeight * 0.44;
+
+      for (let i = 0; i < count; i++) {
+        const ang = Math.random() * Math.PI * 2;
+        const spd = 4 + Math.random() * 11;
+        particles.push({
+          x: originX,
+          y: originY,
+          vx: Math.cos(ang) * spd,
+          vy: Math.sin(ang) * spd - 3.5,
+          size: 5 + Math.random() * 6,
+          color: palette[Math.floor(Math.random() * palette.length)],
+          rot: Math.random() * 360,
+          vRot: (Math.random() - 0.5) * 14,
+          alpha: 1
+        });
+      }
+      if (!confAnimId) stepConfetti();
+    }
+
+    function stepConfetti() {
+      cCtx.clearRect(0, 0, confCanvas.width, confCanvas.height);
+      particles.forEach(p => {
+        p.x += p.vx;
+        p.y += p.vy;
+        p.vy += 0.28;
+        p.vx *= 0.98;
+        p.rot += p.vRot;
+        p.alpha -= 0.015;
+
+        cCtx.save();
+        cCtx.globalAlpha = Math.max(0, p.alpha);
+        cCtx.translate(p.x, p.y);
+        cCtx.rotate((p.rot * Math.PI) / 180);
+        cCtx.fillStyle = p.color;
+        cCtx.fillRect(-p.size / 2, -p.size / 2, p.size, p.size * 0.6);
+        cCtx.restore();
+      });
+
+      particles = particles.filter(p => p.alpha > 0);
+      if (particles.length > 0) {
+        confAnimId = requestAnimationFrame(stepConfetti);
+      } else {
+        confAnimId = null;
+        cCtx.clearRect(0, 0, confCanvas.width, confCanvas.height);
+      }
+    }
+
+    window.onload = function () {
+      loadStoredPhotos();
+      initKujiDeck();
+    };
+  </script>
+</body>
+</html>
